@@ -1,0 +1,12 @@
+{
+  "name": "gesslertrack",
+  "version": "2.0.0",
+  "description": "GesslerTrack: proyectos, pagos, inventario, facturación y asistente con IA para Gessler.",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/servidor/servidor.js",
+    "test": "node --test tests/"
+  }
+}

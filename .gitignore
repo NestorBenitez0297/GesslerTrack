@@ -1,3 +1,8 @@
 .claude/settings.local.json
 .claude/drive-sync.json
 .claude/hooks/
+
+# Configuración local y base de datos
+.env
+datos/
+node_modules/
