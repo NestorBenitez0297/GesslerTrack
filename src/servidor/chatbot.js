@@ -8,7 +8,7 @@ require("../logica/reglas.js");
 const L = globalThis.GT.logica;
 
 const PROVEEDORES = {
-  gemini: { url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", modelo: "gemini-flash-latest" },
+  gemini: { url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", modelo: "gemini-flash-lite-latest" },
   groq: { url: "https://api.groq.com/openai/v1/chat/completions", modelo: "llama-3.3-70b-versatile" },
   openrouter: { url: "https://openrouter.ai/api/v1/chat/completions", modelo: "openrouter/free" }
 };
