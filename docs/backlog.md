@@ -12,7 +12,7 @@ Estado al 09/12/2026, verificado contra el repositorio.
 | HU-05 | Acceso | Como administrador, quiero que cada rol vea solo lo que le corresponde para proteger la información | Debe | Hecha: login con servidor, 4 roles y permisos validados en cada petición | `PERMISOS`, `puede`, `servidor.js`, `autenticacion.js` | CP-17 a CP-19, CP-23, CP-34 a CP-37 |
 | HU-06 | Seguimiento | Como gestor, quiero un tablero con proyectos por estado para tomar decisiones rápidas | Debería | Hecha | `indicadores`, `filtrar` | CP-15, CP-16 |
 | HU-07 | Seguridad | Como gestor, quiero que el texto ingresado no pueda ejecutar código en la página para proteger a los usuarios | Debe | Hecha | `escapar` | CP-20 |
-| HU-08 | Persistencia | Como gestor, quiero que los cambios se conserven al cerrar el navegador para no perder información | Debería | Hecha: base de datos relacional SQLite con transacciones | `repositorio.js` | CP-21, CP-22 |
+| HU-08 | Persistencia | Como gestor, quiero que los cambios se conserven al cerrar el navegador para no perder información | Debería | Hecha: Postgres en producción (Neon) y SQLite en local, con transacciones | `repositorio.js` | CP-21, CP-22 |
 | HU-09 | Vista cliente | Como cliente, quiero consultar el estado, la entrega, mis pagos y mis facturas sin poder modificarlos | Debería | Hecha: con usuario propio, solo ve sus datos | `vMis()` en `app.js`, `vistaProyecto` | CP-17, CP-37, CP-40 |
 | HU-10 | Reportes | Como gerente, quiero un resumen por cliente y por mes para evaluar la operación | Podría | Pendiente | — | — |
 | HU-11 | Usuarios | Como administrador, quiero crear, editar y desactivar usuarios y que cada uno cambie su contraseña para controlar quién entra | Debe | Hecha | `validarUsuario`, `validarClave`, `crearUsuario`, `actualizarUsuario` | CP-24, CP-41, CP-42 |
@@ -25,7 +25,7 @@ Estado al 09/12/2026, verificado contra el repositorio.
 
 - Historias planeadas: 15
 - Hechas: 13 · Parciales: 1 (HU-04) · Pendientes: 1 (HU-10)
-- Casos de prueba: 45 ejecutados, 45 aprobados (`npm test`; los de lógica también en `tests/index.html`)
+- Casos de prueba: 58 ejecutados, 58 aprobados (`npm test`; los de lógica también en `tests/index.html`)
 
 ## Trazabilidad con el repositorio
 

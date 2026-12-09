@@ -23,9 +23,10 @@ Sistema web para el seguimiento de proyectos, pagos y entregas de Gessler, con c
 - **Asistente con IA gratuita:** responde preguntas sobre los datos que el rol del usuario puede ver (Gemini, Groq u OpenRouter, todos con plan gratuito).
 
 ## Instalación y uso
-Requisito: [Node.js](https://nodejs.org) 22.13 o superior. No hay dependencias que instalar: la base de datos usa el módulo SQLite incluido en Node.
+Requisito: [Node.js](https://nodejs.org) 22.13 o superior.
 
 ```
+npm install
 cp .env.example .env      # en Windows: copy .env.example .env
 npm start                 # abre http://localhost:3000
 ```
@@ -48,11 +49,21 @@ La primera vez se crea `datos/gessler.db` con datos de demostración y estos usu
 
 La clave queda solo en el servidor. Al modelo se le envía únicamente la información que el usuario tiene permiso de ver.
 
-### Publicar en un servidor
-Ejecútalo detrás de HTTPS (por ejemplo, Nginx o Caddy como proxy inverso) y define `COOKIE_SEGURA=1`. Respalda el archivo `datos/gessler.db`.
+### Base de datos
+- **Local:** SQLite en `datos/gessler.db`, sin instalar nada.
+- **Producción:** Postgres. Si existe `DATABASE_URL` (o `POSTGRES_URL`), la aplicación usa Postgres automáticamente; las tablas y los datos iniciales se crean en el primer acceso.
+
+### Publicar en Vercel
+1. Importa el repositorio en Vercel. `vercel.json` ya define el build (`public/` con los archivos del navegador) y la función `api/index.js` para la API.
+2. En el proyecto: **Storage → Create Database → Neon (Postgres)** y conéctala al proyecto. Esto crea `DATABASE_URL`.
+3. Variables de entorno: `CLAVE_INICIAL` (contraseña inicial segura), `COOKIE_SEGURA=1` y, para el asistente, `CHAT_API_KEY`.
+4. Despliega. En Vercel no se usa SQLite, porque el disco de las funciones no es permanente.
+
+### Publicar en un servidor propio
+Ejecútalo detrás de HTTPS (por ejemplo, Nginx o Caddy como proxy inverso) y define `COOKIE_SEGURA=1`. Respalda la base de datos.
 
 ## Pruebas
-- `npm test`: 45 casos, que son los de lógica (CP-01 a CP-33) y los de integración de servidor y base de datos (CP-21, CP-22 y CP-34 a CP-45).
+- `npm test`: 58 casos. Los de lógica (CP-01 a CP-33) y los de integración (CP-21, CP-22 y CP-34 a CP-45), estos últimos ejecutados contra SQLite y contra Postgres (PGlite).
 - `tests/index.html` (con el servidor en marcha: http://localhost:3000/tests/index.html) muestra los casos de lógica en el navegador.
 
 ## Estructura del proyecto
@@ -61,13 +72,14 @@ Ejecútalo detrás de HTTPS (por ejemplo, Nginx o Caddy como proxy inverso) y de
 GesslerTrack/
 ├── index.html                       # Aplicación (login, proyectos, inventario, facturas, usuarios)
 ├── factura.html                     # Factura imprimible
-├── package.json · .env.example
+├── package.json · .env.example · vercel.json
+├── api/index.js                     # Función de Vercel (API)
 ├── src/
 │   ├── presentacion/                # Capa de presentación (navegador)
 │   │   ├── css/styles.css · factura.css
 │   │   └── js/app.js · api.js · factura.js
 │   ├── logica/reglas.js             # Capa de lógica: reglas puras compartidas por navegador y servidor
-│   ├── persistencia/repositorio.js  # Capa de persistencia: SQLite (node:sqlite)
+│   ├── persistencia/                # Capa de persistencia: repositorio.js + adaptadores.js (Postgres / SQLite)
 │   └── servidor/                    # API HTTP, autenticación y chatbot
 │       ├── servidor.js · autenticacion.js · chatbot.js
 ├── tests/                           # pruebas.js (lógica), logica.test.js, servidor.test.js
