@@ -1,0 +1,29 @@
+/* Factura imprimible — tamaño carta */
+@page{size:letter;margin:14mm}
+*{box-sizing:border-box}
+body{margin:0;background:#eef1f5;color:#1f2937;font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.acciones{max-width:216mm;margin:16px auto 0;display:flex;gap:14px;align-items:center}
+.acciones button{font:inherit;background:#2e4057;color:#fff;border:0;border-radius:8px;padding:9px 16px;cursor:pointer}
+.acciones a{color:#2e4057}
+main{position:relative;max-width:216mm;margin:12px auto 30px;background:#fff;padding:14mm;box-shadow:0 4px 18px rgba(0,0,0,.12);display:grid;gap:16px}
+.cab{display:flex;justify-content:space-between;gap:20px;border-bottom:3px solid #2e4057;padding-bottom:12px}
+.emisor h1{margin:0 0 4px;font-size:22px;color:#2e4057}
+.emisor span,.doc span,.cliente span,.letras span{color:#6b7280;font-size:11px;text-transform:uppercase;letter-spacing:.03em}
+.doc{text-align:right}.doc b{font-size:13px;letter-spacing:.06em}.doc .num{font-size:22px;font-weight:700;color:#2e4057;margin:2px 0 6px}
+.cliente h2{margin:0 0 6px;font-size:13px;text-transform:uppercase;color:#2e4057}
+.cliente .g{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px}.cliente .g div{display:grid}
+table{width:100%;border-collapse:collapse}
+.items th{background:#2e4057;color:#fff;text-align:left;padding:6px 8px;font-size:12px}
+.items td{padding:6px 8px;border-bottom:1px solid #e5e7eb;vertical-align:top}
+.items small{color:#6b7280}
+.n{text-align:right!important;white-space:nowrap}
+.resumen{display:grid;grid-template-columns:1fr 240px;gap:20px;align-items:start}
+.letras{display:grid;gap:2px}.letras p{margin:0 0 6px}.letras b{margin-bottom:6px}
+.tot td{padding:4px 8px}.tot .gran td{font-size:16px;font-weight:700;border-top:2px solid #2e4057;color:#2e4057}
+.firmas{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:40px}
+.firmas div{border-top:1px solid #9ca3af;padding-top:4px;color:#6b7280;font-size:12px}
+footer{color:#6b7280;font-size:11px;text-align:center;border-top:1px solid #e5e7eb;padding-top:8px}
+.sello{position:absolute;top:45%;left:50%;transform:translate(-50%,-50%) rotate(-18deg);font-size:90px;font-weight:800;color:rgba(220,38,38,.18);border:8px solid rgba(220,38,38,.18);padding:0 24px;pointer-events:none}
+.error{color:#dc2626}
+@media print{body{background:#fff}.no-print{display:none}main{box-shadow:none;margin:0;padding:0;max-width:none}
+  .items th{-webkit-print-color-adjust:exact;print-color-adjust:exact}}

@@ -16,10 +16,9 @@ th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #e5e7eb;vertical-a
 </style>
 </head>
 <body>
-<header><h1>Gessler Track — Casos de prueba</h1><small>Pruebas funcionales de las capas de lógica y persistencia, por historia de usuario</small></header>
+<header><h1>Gessler Track — Casos de prueba</h1><small>Pruebas funcionales de la capa de lógica (las de servidor y base de datos se ejecutan con npm test), por historia de usuario</small></header>
 <main id="out"></main>
 <script src="../src/logica/reglas.js"></script>
-<script src="../src/persistencia/repositorio.js"></script>
 <script src="pruebas.js"></script>
 <script>
 const r = GT.pruebas.ejecutar(), ok = r.filter(x => x.estado === "Aprobado").length, esc = GT.logica.escapar;
