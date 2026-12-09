@@ -1,13 +1,11 @@
 /* Autenticación — Gessler Track
  * Contraseñas con scrypt (sal aleatoria por usuario), comparación en tiempo constante,
- * cookie de sesión HttpOnly y bloqueo temporal por intentos fallidos.
+ * y cookie de sesión HttpOnly. El bloqueo por intentos fallidos se guarda en la base (repositorio.js).
  */
 "use strict";
 const crypto = require("node:crypto");
 
 const COOKIE = "gt_sesion";
-const MAX_FALLOS = 5;
-const BLOQUEO_MS = 5 * 60 * 1000;
 
 function hashClave(clave) {
   const sal = crypto.randomBytes(16);
@@ -36,22 +34,4 @@ function cookieSesion(token, maxAge, segura) {
   return `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}` + (segura ? "; Secure" : "");
 }
 
-/* Limitador de intentos de inicio de sesión por dirección IP. */
-function crearLimitador() {
-  const reg = new Map();
-  return {
-    bloqueado(ip, ahora = Date.now()) {
-      const r = reg.get(ip);
-      return !!(r && r.hasta > ahora);
-    },
-    fallo(ip, ahora = Date.now()) {
-      const r = reg.get(ip) || { fallos: 0, hasta: 0 };
-      r.fallos += 1;
-      if (r.fallos >= MAX_FALLOS) { r.hasta = ahora + BLOQUEO_MS; r.fallos = 0; }
-      reg.set(ip, r);
-    },
-    exito(ip) { reg.delete(ip); }
-  };
-}
-
-module.exports = { COOKIE, MAX_FALLOS, BLOQUEO_MS, hashClave, verificarClave, HASH_FALSO, leerCookie, cookieSesion, crearLimitador };
+module.exports = { COOKIE, hashClave, verificarClave, HASH_FALSO, leerCookie, cookieSesion };

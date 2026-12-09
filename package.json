@@ -4,9 +4,17 @@
   "description": "GesslerTrack: proyectos, pagos, inventario, facturación y asistente con IA para Gessler.",
   "private": true,
   "license": "UNLICENSED",
-  "engines": { "node": ">=22.13" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "start": "node --env-file-if-exists=.env src/servidor/servidor.js",
     "test": "node --test tests/"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3"
   }
 }

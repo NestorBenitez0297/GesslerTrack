@@ -1,7 +1,7 @@
 /* Servidor HTTP — Gessler Track
- * API JSON + archivos estáticos, solo con módulos de Node.js (sin dependencias).
- * Cada ruta declara el permiso que exige; el control de acceso se aplica aquí, no en el navegador.
- * Uso: npm start   (variables en .env; ver .env.example)
+ * API JSON + archivos estáticos con módulos de Node.js. Funciona como servidor normal (npm start)
+ * y como función de Vercel (api/index.js). Cada ruta declara el permiso que exige; el control de
+ * acceso se aplica aquí, no en el navegador.
  */
 "use strict";
 const http = require("node:http");
@@ -29,61 +29,78 @@ const texto = (v, max = 200) => (v === undefined || v === null ? "" : String(v))
 const numero = v => (typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN);
 const idOpcional = v => (v === undefined || v === null || v === "" ? null : numero(v));
 
+/* Motor de base de datos: Postgres si hay URL (Neon en Vercel), si no SQLite en un archivo local. */
+function configBase(op, env) {
+  if (op.adaptador) return { adaptador: op.adaptador };
+  if (op.rutaDb) return { sqlite: op.rutaDb };
+  const url = env.DATABASE_URL || env.POSTGRES_URL;
+  if (url) return { postgres: url };
+  if (env.VERCEL) return null; // en Vercel no hay disco permanente: se exige Postgres
+  return { sqlite: env.DB_RUTA || path.join(RAIZ, "datos", "gessler.db") };
+}
+
 function crearApp(op = {}) {
   const env = op.env || process.env;
-  const repo = repositorio.crear(op.rutaDb || env.DB_RUTA || path.join(RAIZ, "datos", "gessler.db"),
-    { hash: auth.hashClave, claveDemo: env.CLAVE_INICIAL || "Gessler2026" });
-  const sembrado = repo.sembrar();
+  const cfgDb = configBase(op, env);
+  const repo = cfgDb && repositorio.crear(cfgDb, { hash: auth.hashClave, claveDemo: env.CLAVE_INICIAL || "Gessler2026" });
   const cfgChat = chatbot.configuracion(env);
   const fetchChat = op.fetchChat || globalThis.fetch;
   const cookieSegura = env.COOKIE_SEGURA === "1";
-  const limitador = auth.crearLimitador();
   const usoChat = new Map();
   const rutas = [];
+  let listo = null;
+
+  /* Crea las tablas y los datos iniciales una sola vez; si falla (p. ej. base caída) se reintenta en la siguiente petición. */
+  function preparar() {
+    if (!repo) return Promise.reject(new ErrorHttp(503, "La base de datos no está configurada. Conecta Neon (Postgres) al proyecto en Vercel."));
+    if (!listo) listo = repo.iniciar().catch(e => { listo = null; throw e; });
+    return listo;
+  }
 
   function ruta(metodo, patron, permiso, fn) {
     rutas.push({ metodo, permiso, fn, re: new RegExp("^" + patron.replace(/:(\w+)/g, "(?<$1>\\d+)") + "$") });
   }
   const ver = (u, a) => L.puede(u.rol, a);
+  function existe(x) { if (!x) throw new ErrorHttp(404, "No encontrado."); return x; }
 
   /* ---------- Sesión ---------- */
   const sesionPublica = u => Object.assign({}, u, { permisos: L.PERMISOS[u.rol] || [] });
 
-  ruta("POST", "/api/login", null, c => {
-    if (limitador.bloqueado(c.ip)) throw new ErrorHttp(429, "Demasiados intentos fallidos. Espera unos minutos e intenta de nuevo.");
+  ruta("POST", "/api/login", null, async c => {
+    if (await repo.accesoBloqueado(c.ip)) throw new ErrorHttp(429, "Demasiados intentos fallidos. Espera unos minutos e intenta de nuevo.");
     const usuario = texto(c.cuerpo.usuario, 60), clave = typeof c.cuerpo.clave === "string" ? c.cuerpo.clave.slice(0, 200) : "";
-    const u = usuario ? repo.usuarioPorNombre(usuario) : null;
+    const u = usuario ? await repo.usuarioPorNombre(usuario) : null;
     const valida = auth.verificarClave(clave, u ? u.clave : auth.HASH_FALSO);
     if (!u || !valida || !u.activo) {
-      limitador.fallo(c.ip);
+      await repo.registrarFallo(c.ip);
       throw new ErrorHttp(401, "Usuario o contraseña incorrectos.");
     }
-    limitador.exito(c.ip);
-    const s = repo.crearSesion(u.id);
+    await repo.limpiarFallos(c.ip);
+    const s = await repo.crearSesion(u.id);
     c.res.setHeader("Set-Cookie", auth.cookieSesion(s.token, s.maxAge, cookieSegura));
     return sesionPublica(repo.publico(u));
   });
-  ruta("POST", "/api/logout", null, c => {
-    repo.cerrarSesion(c.token);
+  ruta("POST", "/api/logout", null, async c => {
+    await repo.cerrarSesion(c.token);
     c.res.setHeader("Set-Cookie", auth.cookieSesion("", 0, cookieSegura));
     return { ok: true };
   });
   ruta("GET", "/api/sesion", "sesion", c => sesionPublica(c.usuario));
-  ruta("POST", "/api/clave", "sesion", c => {
-    const u = repo.usuarioPorId(c.usuario.id);
+  ruta("POST", "/api/clave", "sesion", async c => {
+    const u = await repo.usuarioPorId(c.usuario.id);
     if (!auth.verificarClave(String(c.cuerpo.actual || ""), u.clave)) throw new ErrorHttp(400, "La contraseña actual no es correcta.");
     if (c.cuerpo.actual === c.cuerpo.nueva) throw new ErrorHttp(400, "La nueva contraseña debe ser diferente de la actual.");
-    repo.cambiarClave(u.id, typeof c.cuerpo.nueva === "string" ? c.cuerpo.nueva : "", auth.hashClave, c.token);
+    await repo.cambiarClave(u.id, typeof c.cuerpo.nueva === "string" ? c.cuerpo.nueva : "", auth.hashClave, c.token);
     return { ok: true };
   });
 
   /* ---------- Empresa ---------- */
   ruta("GET", "/api/empresa", "sesion", () => repo.empresa());
-  ruta("PUT", "/api/empresa", "configurar_empresa", c => {
+  ruta("PUT", "/api/empresa", "configurar_empresa", async c => {
     const d = {};
     Object.keys(repositorio.EMPRESA).forEach(k => { if (c.cuerpo[k] !== undefined) d[k] = texto(c.cuerpo[k], 300); });
     if (d.factura_prefijo !== undefined) d.factura_prefijo = d.factura_prefijo.toUpperCase();
-    return repo.guardarEmpresa(Object.assign(repo.empresa(), d));
+    return repo.guardarEmpresa(Object.assign(await repo.empresa(), d));
   });
 
   /* ---------- Proyectos ---------- */
@@ -92,17 +109,17 @@ function crearApp(op = {}) {
     if (!ver(u, "ver_equipo")) p.log = []; // la bitácora es interna del equipo
     return p;
   }
-  ruta("GET", "/api/proyectos", ["ver_equipo", "ver_cliente"], c =>
-    (ver(c.usuario, "ver_equipo") ? repo.listarProyectos() : repo.listarProyectos(c.usuario.cliente)).map(p => vistaProyecto(p, c.usuario)));
+  ruta("GET", "/api/proyectos", ["ver_equipo", "ver_cliente"], async c =>
+    (ver(c.usuario, "ver_equipo") ? await repo.listarProyectos() : await repo.listarProyectos(c.usuario.cliente)).map(p => vistaProyecto(p, c.usuario)));
   ruta("POST", "/api/proyectos", "crear_proyecto", c => repo.crearProyecto({
     cliente: texto(c.cuerpo.cliente), ciudad: texto(c.cuerpo.ciudad, 80), descripcion: texto(c.cuerpo.descripcion),
     responsable: texto(c.cuerpo.responsable, 80), entrega: texto(c.cuerpo.entrega, 10),
     total: numero(c.cuerpo.total) || 0, anticipo: numero(c.cuerpo.anticipo) || 0
   }));
-  ruta("POST", "/api/proyectos/:id/estado", "cambiar_estado", c =>
-    vistaProyecto(existe(repo.cambiarEstado(c.id, texto(c.cuerpo.estado, 20), texto(c.cuerpo.comentario))), c.usuario));
-  ruta("POST", "/api/proyectos/:id/pagos", "registrar_pago", c =>
-    existe(repo.registrarPago(c.id, texto(c.cuerpo.concepto, 80), numero(c.cuerpo.monto))));
+  ruta("POST", "/api/proyectos/:id/estado", "cambiar_estado", async c =>
+    vistaProyecto(existe(await repo.cambiarEstado(c.id, texto(c.cuerpo.estado, 20), texto(c.cuerpo.comentario))), c.usuario));
+  ruta("POST", "/api/proyectos/:id/pagos", "registrar_pago", async c =>
+    existe(await repo.registrarPago(c.id, texto(c.cuerpo.concepto, 80), numero(c.cuerpo.monto))));
 
   /* ---------- Inventario ---------- */
   const datosProducto = b => ({
@@ -111,17 +128,17 @@ function crearApp(op = {}) {
   });
   ruta("GET", "/api/productos", ["ver_inventario", "emitir_factura"], () => repo.listarProductos());
   ruta("POST", "/api/productos", "gestionar_inventario", c => repo.crearProducto(datosProducto(c.cuerpo), c.usuario.usuario));
-  ruta("PUT", "/api/productos/:id", "gestionar_inventario", c => existe(repo.actualizarProducto(c.id, datosProducto(c.cuerpo))));
-  ruta("GET", "/api/productos/:id/movimientos", "ver_inventario", c => { existe(repo.obtenerProducto(c.id)); return repo.listarMovimientos(c.id); });
-  ruta("POST", "/api/productos/:id/movimientos", "gestionar_inventario", c =>
-    existe(repo.registrarMovimiento(c.id, texto(c.cuerpo.tipo, 20), numero(c.cuerpo.cantidad), texto(c.cuerpo.motivo), c.usuario.usuario)));
+  ruta("PUT", "/api/productos/:id", "gestionar_inventario", async c => existe(await repo.actualizarProducto(c.id, datosProducto(c.cuerpo))));
+  ruta("GET", "/api/productos/:id/movimientos", "ver_inventario", async c => { existe(await repo.obtenerProducto(c.id)); return repo.listarMovimientos(c.id); });
+  ruta("POST", "/api/productos/:id/movimientos", "gestionar_inventario", async c =>
+    existe(await repo.registrarMovimiento(c.id, texto(c.cuerpo.tipo, 20), numero(c.cuerpo.cantidad), texto(c.cuerpo.motivo), c.usuario.usuario)));
 
   /* ---------- Facturas ---------- */
   const propia = (f, u) => ver(u, "emitir_factura") || (u.cliente && f.cliente.toLowerCase() === u.cliente.toLowerCase());
   ruta("GET", "/api/facturas", "ver_facturas", c =>
     ver(c.usuario, "emitir_factura") ? repo.listarFacturas() : repo.listarFacturas(c.usuario.cliente));
-  ruta("GET", "/api/facturas/:id", "ver_facturas", c => {
-    const f = repo.obtenerFactura(c.id);
+  ruta("GET", "/api/facturas/:id", "ver_facturas", async c => {
+    const f = await repo.obtenerFactura(c.id);
     if (!f || !propia(f, c.usuario)) throw new ErrorHttp(404, "Factura no encontrada.");
     return f;
   });
@@ -134,15 +151,15 @@ function crearApp(op = {}) {
         cantidad: numero(it && it.cantidad), precio: numero(it && it.precio), iva: numero(it && it.iva) }))
     }, c.usuario.usuario);
   });
-  ruta("POST", "/api/facturas/:id/anular", "anular_factura", c => existe(repo.anularFactura(c.id, texto(c.cuerpo.motivo), c.usuario.usuario)));
+  ruta("POST", "/api/facturas/:id/anular", "anular_factura", async c => existe(await repo.anularFactura(c.id, texto(c.cuerpo.motivo), c.usuario.usuario)));
 
   /* ---------- Usuarios ---------- */
   const datosUsuario = b => ({ usuario: texto(b.usuario, 30), nombre: texto(b.nombre, 80), rol: texto(b.rol, 20),
     cliente: texto(b.cliente), clave: typeof b.clave === "string" ? b.clave.slice(0, 200) : "", activo: b.activo !== false });
   ruta("GET", "/api/usuarios", "gestionar_usuarios", () => repo.listarUsuarios());
   ruta("POST", "/api/usuarios", "gestionar_usuarios", c => repo.crearUsuario(datosUsuario(c.cuerpo), auth.hashClave));
-  ruta("PUT", "/api/usuarios/:id", "gestionar_usuarios", c =>
-    existe(repo.actualizarUsuario(c.id, datosUsuario(c.cuerpo), auth.hashClave, c.usuario)));
+  ruta("PUT", "/api/usuarios/:id", "gestionar_usuarios", async c =>
+    existe(await repo.actualizarUsuario(c.id, datosUsuario(c.cuerpo), auth.hashClave, c.usuario)));
 
   /* ---------- Chatbot ---------- */
   ruta("GET", "/api/chat/estado", "usar_chat", () => ({ activo: cfgChat.activo, proveedor: cfgChat.activo ? cfgChat.proveedor : "" }));
@@ -155,14 +172,18 @@ function crearApp(op = {}) {
     return { texto: r.texto };
   });
 
-  function existe(x) { if (!x) throw new ErrorHttp(404, "No encontrado."); return x; }
-
   /* ---------- Infraestructura HTTP ---------- */
   function enviar(res, estado, cuerpo) {
     res.writeHead(estado, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
     res.end(JSON.stringify(cuerpo));
   }
   function leerCuerpo(req) {
+    // Algunas plataformas (Vercel) ya entregan el cuerpo leído.
+    if (req.body !== undefined) {
+      const b = typeof req.body === "string" || Buffer.isBuffer(req.body) ? String(req.body) : JSON.stringify(req.body);
+      try { const v = b ? JSON.parse(b) : {}; return Promise.resolve(v && typeof v === "object" && !Array.isArray(v) ? v : {}); }
+      catch (e) { return Promise.reject(new ErrorHttp(400, "El cuerpo de la solicitud no es JSON válido.")); }
+    }
     return new Promise((ok, mal) => {
       let n = 0; const partes = [];
       req.on("data", d => { n += d.length; if (n > MAX_CUERPO) { mal(new ErrorHttp(413, "La solicitud es demasiado grande.")); req.destroy(); } else partes.push(d); });
@@ -191,12 +212,16 @@ function crearApp(op = {}) {
       fs.createReadStream(abs).pipe(res);
     });
   }
+  /* IP del cliente: detrás del proxy de Vercel llega en x-forwarded-for; en local se usa la del socket. */
+  const ipDe = req => (env.VERCEL && String(req.headers["x-forwarded-for"] || "").split(",")[0].trim()) || req.socket.remoteAddress || "";
 
   async function manejar(req, res) {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "same-origin");
     res.setHeader("X-Frame-Options", "DENY");
     const url = new URL(req.url, "http://localhost");
+    // En Vercel todas las rutas /api/* llegan a api/index.js con la ruta original en ?__ruta=
+    if (url.searchParams.has("__ruta")) { url.pathname = "/api/" + url.searchParams.get("__ruta"); url.searchParams.delete("__ruta"); }
     if (!url.pathname.startsWith("/api/")) return estatico(req, res, url);
     try {
       let m = null;
@@ -205,15 +230,16 @@ function crearApp(op = {}) {
       // Protección CSRF: las escrituras deben ser JSON (un formulario de otro sitio no puede enviarlo con cookies SameSite=Strict).
       if (req.method !== "GET" && !/^application\/json\b/i.test(req.headers["content-type"] || ""))
         throw new ErrorHttp(415, "Las solicitudes deben enviarse como JSON.");
+      await preparar();
       const token = auth.leerCookie(req, auth.COOKIE);
-      const usuario = repo.usuarioPorSesion(token);
+      const usuario = await repo.usuarioPorSesion(token);
       if (r.permiso !== null) {
         if (!usuario) throw new ErrorHttp(401, "Tu sesión terminó. Inicia sesión de nuevo.");
-        const req_ = Array.isArray(r.permiso) ? r.permiso : [r.permiso];
-        if (r.permiso !== "sesion" && !req_.some(p => ver(usuario, p))) throw new ErrorHttp(403, "No tienes permiso para esta acción.");
+        const requeridos = Array.isArray(r.permiso) ? r.permiso : [r.permiso];
+        if (r.permiso !== "sesion" && !requeridos.some(p => ver(usuario, p))) throw new ErrorHttp(403, "No tienes permiso para esta acción.");
       }
       const cuerpo = req.method === "GET" ? {} : await leerCuerpo(req);
-      const c = { req, res, url, usuario, token, cuerpo, ip: req.socket.remoteAddress || "", id: m.groups ? Number(m.groups.id) : null };
+      const c = { req, res, url, usuario, token, cuerpo, ip: ipDe(req), id: m.groups ? Number(m.groups.id) : null };
       enviar(res, 200, await r.fn(c));
     } catch (e) {
       if (e instanceof ErrorHttp) return enviar(res, e.estado, { error: e.message, errores: e.errores });
@@ -223,18 +249,21 @@ function crearApp(op = {}) {
     }
   }
 
-  const servidor = http.createServer((req, res) => { manejar(req, res).catch(e => { console.error(e); try { enviar(res, 500, { error: "Error interno." }); } catch (x) { /* ya enviado */ } }); });
-  return { servidor, repo, sembrado, cfgChat };
+  const atender = (req, res) => manejar(req, res).catch(e => { console.error(e); try { enviar(res, 500, { error: "Error interno." }); } catch (x) { /* ya enviado */ } });
+  const servidor = http.createServer(atender);
+  return { servidor, atender, repo, preparar, cfgChat };
 }
 
 if (require.main === module) {
   const puerto = Number(process.env.PUERTO || process.env.PORT || 3000);
   const app = crearApp();
-  app.servidor.listen(puerto, () => {
-    console.log(`GesslerTrack disponible en http://localhost:${puerto}`);
-    if (app.sembrado) console.log(`Base de datos creada con datos de demostración. Usuarios: admin, gestor, desarrollador, sonrisa — contraseña inicial: ${process.env.CLAVE_INICIAL || "Gessler2026"} (cámbiala al ingresar).`);
-    console.log(app.cfgChat.activo ? `Asistente IA activo (${app.cfgChat.proveedor}, modelo ${app.cfgChat.modelo}).` : "Asistente IA desactivado: define CHAT_API_KEY en .env para activarlo.");
-  });
+  app.preparar().then(sembrado => {
+    app.servidor.listen(puerto, () => {
+      console.log(`GesslerTrack disponible en http://localhost:${puerto} (base de datos: ${app.repo.dialecto})`);
+      if (sembrado) console.log(`Base de datos creada con datos de demostración. Usuarios: admin, gestor, desarrollador, sonrisa — contraseña inicial: ${process.env.CLAVE_INICIAL || "Gessler2026"} (cámbiala al ingresar).`);
+      console.log(app.cfgChat.activo ? `Asistente IA activo (${app.cfgChat.proveedor}, modelo ${app.cfgChat.modelo}).` : "Asistente IA desactivado: define CHAT_API_KEY en .env para activarlo.");
+    });
+  }).catch(e => { console.error("No fue posible abrir la base de datos:", e.message); process.exit(1); });
 }
 
 module.exports = { crearApp, ErrorHttp };
