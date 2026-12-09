@@ -8,13 +8,15 @@
 </head>
 <body>
 <header>
-  <div><h1>Gessler Track</h1><small>Seguimiento de proyectos, pagos y entregas</small></div>
-  <div class="bar"><label class="rol">Rol<select id="rol" aria-label="Rol"><option value="gestor">Gestor</option><option value="desarrollador">Desarrollador</option><option value="cliente">Cliente</option></select></label>
-  <div class="seg" role="tablist"><button id="vTeam" class="on">Vista equipo</button><button id="vClient">Vista cliente</button></div></div>
+  <div><h1>Gessler Track</h1><small>Proyectos, inventario y facturación</small></div>
+  <nav id="nav" class="seg" aria-label="Secciones" hidden></nav>
+  <div id="usr" class="bar"></div>
 </header>
-<main id="app"></main>
+<main id="app"><p class="note">Cargando…</p></main>
+<div id="chat"></div>
+<div id="toast" class="toast" role="status" hidden></div>
 <script src="src/logica/reglas.js"></script>
-<script src="src/persistencia/repositorio.js"></script>
+<script src="src/presentacion/js/api.js"></script>
 <script src="src/presentacion/js/app.js"></script>
 </body>
 </html>
