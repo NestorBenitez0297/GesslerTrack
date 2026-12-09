@@ -520,7 +520,7 @@ function pintarChat() {
   if (c.estado && !c.estado.activo) h += `<div class="msg sis">El asistente con IA aún no está configurado. El administrador debe definir <code>CHAT_API_KEY</code> en el archivo <code>.env</code> del servidor (ver README).</div>`;
   if (!c.mensajes.length) h += `<div class="msg asis">Hola, ${esc(S.u.nombre.split(" ")[0])}. Puedo responder preguntas sobre ${S.u.rol === "cliente" ? "tus proyectos, pagos y facturas" : "proyectos, inventario y facturas"}.</div>
 <div class="sug">${sugerencias().map(s => `<button type="button" data-sug="${esc(s)}">${esc(s)}</button>`).join("")}</div>`;
-  h += c.mensajes.map(m => `<div class="msg ${m.rol === "usuario" ? "yo" : m.error ? "sis" : "asis"}">${esc(m.texto)}</div>`).join("");
+  h += c.mensajes.map(m => `<div class="msg ${m.rol === "usuario" ? "yo" : m.error ? "sis" : "asis"}">${m.rol === "usuario" ? esc(m.texto) : esc(m.texto).replace(/**(.+?)**/g, "<b>$1</b>").replace(/^[*-] /gm, "• ")}</div>`).join("");
   if (c.cargando) h += '<div class="msg asis escribiendo">Escribiendo…</div>';
   box.innerHTML = h;
   box.scrollTop = box.scrollHeight;
